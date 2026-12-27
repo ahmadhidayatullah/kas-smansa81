@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kas Alumni SMANSA 81 Kendari</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f4f6f9; font-family: system-ui, -apple-system, sans-serif; font-size: 15px; }
+    .header-bar { background: #1e3a8a; color: #fff; padding: 16px; }
+    .card-stat { border: none; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+    .table-wrap { background: #fff; border-radius: 12px; overflow-x: auto; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    th.sticky-col, td.sticky-col { position: sticky; left: 0; background: #fff; z-index: 2; border-right: 2px solid #dee2e6; }
+    thead th.sticky-col { background: #f8f9fa; z-index: 3; }
+    .chk-box { width: 24px; height: 24px; cursor: pointer; accent-color: #16a34a; }
+    .badge-lunas { background-color: #dcfce7; color: #15803d; font-weight: 600; font-size: 11px; padding: 3px 7px; border-radius: 6px; display: inline-block; }
+    .nama-link { color: #1e3a8a; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .nama-link:hover { text-decoration: underline; }
+    #loader { position: fixed; inset: 0; background: rgba(255,255,255,0.8); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="spinner-border text-primary mb-2"></div>
+  <small class="text-muted fw-semibold">Memuat data kas SMANSA 81...</small>
+</div>
+
+<!-- Header -->
+<div class="header-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div>
+    <h5 class="mb-0 fw-bold">Kas Alumni SMANSA 81 Kendari</h5>
+    <small class="opacity-75">Iuran Wajib Rp 25.000/bln &bull; Lunas 1 Thn &ge; Rp 300.000</small>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <select id="pilihPeriode" class="form-select form-select-sm" style="width:auto;" onchange="loadData()">
+      <option value="2026-2027" selected>2026 - 2027</option>
+      <option value="2027-2028">2027 - 2028</option>
+    </select>
+    <button id="btnMode" class="btn btn-warning btn-sm fw-semibold" onclick="toggleModeBendahara()">Masuk Bendahara</button>
+  </div>
+</div>
+
+<div class="container-fluid py-3">
+  <!-- Ringkasan Saldo -->
+  <div class="row g-2 mb-3">
+    <div class="col-4">
+      <div class="card card-stat p-2 p-md-3">
+        <small class="text-muted">Total Pemasukan</small>
+        <div class="fw-bold text-success fs-6" id="statMasuk">Rp 0</div>
+      </div>
+    </div>
+    <div class="col-4">
+      <div class="card card-stat p-2 p-md-3">
+        <small class="text-muted">Total Pengeluaran</small>
+        <div class="fw-bold text-danger fs-6" id="statKeluar">Rp 0</div>
+      </div>
+    </div>
+    <div class="col-4">
+      <div class="card card-stat p-2 p-md-3 bg-primary text-white">
+        <small class="opacity-75">Sisa Saldo Kas</small>
+        <div class="fw-bold fs-6" id="statSaldo">Rp 0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toolbar Filter & Aksi Bendahara -->
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="d-flex gap-2 flex-wrap">
+      <input type="text" id="cariNama" class="form-control form-control-sm" placeholder="Cari nama anggota..." style="width:190px;" onkeyup="renderTabel()">
+      <select id="filterBulan" class="form-select form-select-sm" style="width:auto;" onchange="renderTabel()">
+        <option value="ALL">Semua Bulan (Sep-Agu)</option>
+        <option value="0">1. September</option>
+        <option value="1">2. Oktober</option>
+        <option value="2">3. November</option>
+        <option value="3">4. Desember</option>
+        <option value="4">5. Januari</option>
+        <option value="5">6. Februari</option>
+        <option value="6">7. Maret</option>
+        <option value="7">8. April</option>
+        <option value="8">9. Mei</option>
+        <option value="9">10. Juni</option>
+        <option value="10">11. Juli</option>
+        <option value="11">12. Agustus</option>
+      </select>
+    </div>
+
+    <div id="aksiBendahara" class="d-none gap-2">
+      <button class="btn btn-success btn-sm" onclick="bukaModalTransfer()">+ Input Transfer (&gt;25rb)</button>
+      <button class="btn btn-outline-danger btn-sm" onclick="bukaModalKeluar()">- Catat Pengeluaran</button>
+    </div>
+  </div>
+
+  <!-- Petunjuk Singkat Senior -->
+  <div class="alert alert-info py-2 px-3 mb-3 small">
+    Ketuk <strong>Nama Anggota</strong> untuk melihat tanggal dan rincian setoran.
+  </div>
+
+  <!-- Tabel Matriks Iuran -->
+  <div class="table-wrap mb-4">
+    <table class="table table-bordered table-hover align-middle mb-0 text-center">
+      <thead class="table-light">
+        <tr id="headerBulan"></tr>
+      </thead>
+      <tbody id="bodyTabel"></tbody>
+    </table>
+  </div>
+
+  <!-- Rincian Pengeluaran -->
+  <div class="card card-stat p-3">
+    <h6 class="fw-bold mb-2">Rincian Pengeluaran Kas</h6>
+    <div class="table-responsive">
+      <table class="table table-sm table-striped mb-0">
+        <thead><tr><th>Tanggal</th><th>Bulan</th><th>Keterangan</th><th class="text-end">Nominal</th></tr></thead>
+        <tbody id="bodyKeluar"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Input Transfer -->
+<div class="modal fade" id="modalTransfer" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold">Catat Transfer / Bayar Lebih</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-2"><label class="form-label">Nama Anggota</label><select id="trxAnggota" class="form-select"></select></div>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label">Tanggal Transfer</label><input type="date" id="trxTanggal" class="form-control"></div>
+          <div class="col-6"><label class="form-label">Untuk Bulan</label>
+            <select id="trxBulan" class="form-select">
+              <option value="0">September</option><option value="1">Oktober</option><option value="2">November</option>
+              <option value="3">Desember</option><option value="4">Januari</option><option value="5">Februari</option>
+              <option value="6">Maret</option><option value="7">April</option><option value="8">Mei</option>
+              <option value="9">Juni</option><option value="10">Juli</option><option value="11">Agustus</option>
+            </select>
+          </div>
+        </div>
+        <div class="mb-2"><label class="form-label">Nominal Transfer (Rp)</label><input type="number" id="trxNominal" class="form-control" placeholder="Contoh: 1000000">
+          <small class="text-muted">Nominal &ge; Rp 300.000 otomatis mencentang lunas 12 bulan.</small>
+        </div>
+        <div class="mb-2"><label class="form-label">Catatan (Opsional)</label><input type="text" id="trxCatatan" class="form-control" placeholder="Misal: Transfer BCA / Tambahan donasi"></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-success w-100" onclick="kirimTransfer()">Simpan Transaksi</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pengeluaran -->
+<div class="modal fade" id="modalKeluar" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold">Catat Pengeluaran Kas</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label">Tanggal</label><input type="date" id="outTanggal" class="form-control"></div>
+          <div class="col-6"><label class="form-label">Bulan Laporan</label>
+            <select id="outBulan" class="form-select">
+              <option>September</option><option>Oktober</option><option>November</option><option>Desember</option>
+              <option>Januari</option><option>Februari</option><option>Maret</option><option>April</option>
+              <option>Mei</option><option>Juni</option><option>Juli</option><option>Agustus</option>
+            </select>
+          </div>
+        </div>
+        <div class="mb-2"><label class="form-label">Keterangan</label><input type="text" id="outKet" class="form-control" placeholder="Contoh: Uang duka / Karangan bunga"></div>
+        <div class="mb-2"><label class="form-label">Nominal (Rp)</label><input type="number" id="outNominal" class="form-control" placeholder="500000"></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-danger w-100" onclick="kirimPengeluaran()">Simpan Pengeluaran</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Detail Riwayat Anggota -->
+<div class="modal fade" id="modalRiwayat" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title fw-bold" id="judulRiwayat">Riwayat Setoran</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="isiRiwayat"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // GANTI DENGAN URL WEB APP APPS SCRIPT ANDA YANG BERAKHIRAN /exec
+  const API_URL = "TEMPEL_URL_WEB_APP_ANDA_DISINI";
+
+  const BULAN = ["Sep", "Okt", "Nov", "Des", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu"];
+  let appData = null;
+  let pinAktif = "";
+
+  const rp = n => "Rp " + Number(n || 0).toLocaleString("id-ID");
+  const showLoader = v => document.getElementById("loader").style.display = v ? "flex" : "none";
+
+  window.onload = () => loadData();
+
+  async function loadData() {
+    showLoader(true);
+    const periode = document.getElementById("pilihPeriode").value;
+    try {
+      const res = await fetch(`${API_URL}?periode=${encodeURIComponent(periode)}`);
+      appData = await res.json();
+      renderSemua();
+    } catch (err) {
+      alert("Gagal memuat data dari server. Pastikan koneksi internet aktif.");
+    } finally {
+      showLoader(false);
+    }
+  }
+
+  async function panggilPost(payload) {
+    showLoader(true);
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (json.status === "error") throw new Error(json.message);
+      return json.data;
+    } finally {
+      showLoader(false);
+    }
+  }
+
+  async function toggleModeBendahara() {
+    if (pinAktif) {
+      pinAktif = "";
+      document.getElementById("btnMode").textContent = "Masuk Bendahara";
+      document.getElementById("btnMode").className = "btn btn-warning btn-sm fw-semibold";
+      document.getElementById("aksiBendahara").classList.add("d-none");
+      document.getElementById("aksiBendahara").classList.remove("d-flex");
+      renderTabel();
+      return;
+    }
+    const input = prompt("Masukkan PIN Bendahara:");
+    if (!input) return;
+    try {
+      const res = await panggilPost({ action: "cekPin", pin: input });
+      if (res.valid) {
+        pinAktif = input;
+        document.getElementById("btnMode").textContent = "Keluar Bendahara";
+        document.getElementById("btnMode").className = "btn btn-light btn-sm fw-semibold";
+        document.getElementById("aksiBendahara").classList.remove("d-none");
+        document.getElementById("aksiBendahara").classList.add("d-flex");
+        renderTabel();
+      } else {
+        alert("PIN salah!");
+      }
+    } catch (e) {
+      alert("Gagal memverifikasi PIN: " + e.message);
+    }
+  }
+
+  function renderSemua() {
+    document.getElementById("statMasuk").textContent = rp(appData.totalPemasukan);
+    document.getElementById("statKeluar").textContent = rp(appData.totalPengeluaran);
+    document.getElementById("statSaldo").textContent = rp(appData.saldo);
+    renderTabel();
+    renderPengeluaran();
+  }
+
+  function renderTabel() {
+    const cari = document.getElementById("cariNama").value.toLowerCase();
+    const fltBln = document.getElementById("filterBulan").value;
+    const isAdmin = Boolean(pinAktif);
+
+    let thHtml = `<th style="width:45px;">No</th><th class="sticky-col text-start" style="min-width:165px;">Nama Anggota</th><th style="min-width:115px;">Total Setor</th>`;
+    BULAN.forEach((b, idx) => {
+      if (fltBln === "ALL" || Number(fltBln) === idx) thHtml += `<th>${b}</th>`;
+    });
+    document.getElementById("headerBulan").innerHTML = thHtml;
+
+    let tbHtml = "";
+    appData.anggota.filter(a => a.nama.toLowerCase().includes(cari)).forEach(a => {
+      const badge = a.lunasSetahun ? `<div class="badge-lunas mt-1">Lunas 1 Thn</div>` : "";
+      let row = `<tr>
+        <td>${a.no}</td>
+        <td class="sticky-col text-start"><span class="nama-link" onclick="lihatRiwayat('${a.id}')">${a.nama}</span><br>${badge}</td>
+        <td class="fw-semibold text-end">${rp(a.totalSetor)}</td>`;
+
+      a.bulan.forEach((lunas, idx) => {
+        if (fltBln !== "ALL" && Number(fltBln) !== idx) return;
+        if (isAdmin) {
+          const disabled = a.lunasSetahun ? "disabled title='Sudah lunas 1 tahun'" : "";
+          row += `<td><input type="checkbox" class="chk-box" ${lunas ? "checked" : ""} ${disabled} onchange="klikCentang('${a.id}', ${idx})"></td>`;
+        } else {
+          row += `<td>${lunas ? '<span class="text-success fw-bold fs-5">&#10003;</span>' : '<span class="text-muted">-</span>'}</td>`;
+        }
+      });
+      row += `</tr>`;
+      tbHtml += row;
+    });
+    document.getElementById("bodyTabel").innerHTML = tbHtml;
+  }
+
+  function renderPengeluaran() {
+    const html = appData.pengeluaran.length
+      ? appData.pengeluaran.map(p => `<tr><td>${p.tanggal}</td><td>${p.bulan}</td><td>${p.keterangan}</td><td class="text-end text-danger fw-semibold">${rp(p.nominal)}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="text-center text-muted">Belum ada data pengeluaran</td></tr>`;
+    document.getElementById("bodyKeluar").innerHTML = html;
+  }
+
+  async function klikCentang(idAnggota, idxBulan) {
+    try {
+      appData = await panggilPost({
+        action: "toggleCentang",
+        pin: pinAktif,
+        periode: document.getElementById("pilihPeriode").value,
+        idAnggota: idAnggota,
+        indexBulan: idxBulan
+      });
+      renderSemua();
+    } catch (e) {
+      alert("Gagal menyimpan: " + e.message);
+      loadData();
+    }
+  }
+
+  function bukaModalTransfer() {
+    const sel = document.getElementById("trxAnggota");
+    sel.innerHTML = appData.anggota.map(a => `<option value="${a.id}">${a.no}. ${a.nama}</option>`).join("");
+    document.getElementById("trxTanggal").valueAsDate = new Date();
+    document.getElementById("trxNominal").value = "";
+    document.getElementById("trxCatatan").value = "";
+    new bootstrap.Modal(document.getElementById("modalTransfer")).show();
+  }
+
+  async function kirimTransfer() {
+    const nominal = document.getElementById("trxNominal").value;
+    if (!nominal || nominal <= 0) return alert("Isi nominal transfer!");
+    bootstrap.Modal.getInstance(document.getElementById("modalTransfer")).hide();
+    try {
+      appData = await panggilPost({
+        action: "simpanTransfer",
+        pin: pinAktif,
+        periode: document.getElementById("pilihPeriode").value,
+        idAnggota: document.getElementById("trxAnggota").value,
+        tanggal: document.getElementById("trxTanggal").value,
+        bulanMulai: document.getElementById("trxBulan").value,
+        nominal: nominal,
+        catatan: document.getElementById("trxCatatan").value
+      });
+      renderSemua();
+    } catch (e) {
+      alert("Gagal menyimpan transfer: " + e.message);
+    }
+  }
+
+  function bukaModalKeluar() {
+    document.getElementById("outTanggal").valueAsDate = new Date();
+    document.getElementById("outKet").value = "";
+    document.getElementById("outNominal").value = "";
+    new bootstrap.Modal(document.getElementById("modalKeluar")).show();
+  }
+
+  async function kirimPengeluaran() {
+    const ket = document.getElementById("outKet").value;
+    const nom = document.getElementById("outNominal").value;
+    if (!ket || !nom) return alert("Lengkapi keterangan dan nominal!");
+    bootstrap.Modal.getInstance(document.getElementById("modalKeluar")).hide();
+    try {
+      appData = await panggilPost({
+        action: "simpanPengeluaran",
+        pin: pinAktif,
+        periode: document.getElementById("pilihPeriode").value,
+        tanggal: document.getElementById("outTanggal").value,
+        bulan: document.getElementById("outBulan").value,
+        keterangan: ket,
+        nominal: nom
+      });
+      renderSemua();
+    } catch (e) {
+      alert("Gagal menyimpan pengeluaran: " + e.message);
+    }
+  }
+
+  function lihatRiwayat(idAnggota) {
+    const user = appData.anggota.find(a => a.id === idAnggota);
+    document.getElementById("judulRiwayat").textContent = "Riwayat Setoran: " + user.nama;
+    const list = user.riwayat.length
+      ? `<ul class="list-group">${user.riwayat.map(r => `<li class="list-group-item d-flex justify-content-between align-items-center"><div><div class="fw-semibold">${r.keterangan}</div><small class="text-muted">${r.tanggal}</small></div><span class="badge bg-success rounded-pill">${rp(r.nominal)}</span></li>`).join("")}</ul>`
+      : `<p class="text-muted mb-0">Belum ada setoran tercatat pada periode ini.</p>`;
+    document.getElementById("isiRiwayat").innerHTML = list + `<div class="mt-3 text-end fw-bold">Total Setoran: ${rp(user.totalSetor)}</div>`;
+    new bootstrap.Modal(document.getElementById("modalRiwayat")).show();
+  }
+</script>
+</body>
+</html>
